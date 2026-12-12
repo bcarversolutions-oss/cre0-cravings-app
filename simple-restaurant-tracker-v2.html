@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Express Restaurant Tracker & Ordering POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div id="app" class="flex flex-col min-h-screen">
+
+    <!-- Top Navigation Header -->
+    <header class="glass sticky top-0 z-50 border-b border-slate-800 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center font-black text-slate-950 text-xl shadow-lg shadow-amber-500/20">⚡</div>
+        <div>
+          <h1 class="font-extrabold text-xl tracking-tight text-white">Express Crave POS</h1>
+          <p class="text-xs text-slate-400 font-medium">Simple • Fast • Free Infrastructure</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex bg-slate-900/90 p-1 rounded-xl border border-slate-800/80">
+        <button @click="tab = 'pos'" :class="tab === 'pos' ? 'bg-amber-500 text-slate-950 font-bold shadow-md' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          🛒 <span>Register POS</span>
+        </button>
+        <button @click="tab = 'kds'" :class="tab === 'kds' ? 'bg-amber-500 text-slate-950 font-bold shadow-md' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          👨‍🍳 <span>Kitchen KDS</span>
+          <span v-if="pendingCount > 0" class="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full font-bold animate-pulse">{{ pendingCount }}</span>
+        </button>
+        <button @click="tab = 'menu-editor'" :class="tab === 'menu-editor' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'" class="px-3 py-2 rounded-lg text-sm transition font-semibold">📝 Menu Editor</button>
+        <button @click="tab = 'inventory'" :class="tab === 'inventory' ? 'bg-amber-500 text-slate-950 font-bold shadow-md' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          📦 <span>Inventory</span>
+        </button>
+        <button @click="tab = 'sales'" :class="tab === 'sales' ? 'bg-amber-500 text-slate-950 font-bold shadow-md' : 'text-slate-400 hover:text-white'" class="px-4 py-2 rounded-lg text-sm transition flex items-center gap-2">
+          📈 <span>Sales & Profit</span>
+        </button>
+        <button @click="tab = 'settings'" :class="tab === 'settings' ? 'bg-amber-500 text-slate-950 font-bold shadow-md' : 'text-slate-400 hover:text-white'" class="px-3 py-2 rounded-lg text-sm transition">
+          ⚙️
+        </button>
+      </nav>
+    </header>
+
+    <!-- Main View Container -->
+    <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
+
+      <!-- VIEW 1: REGISTER POS & MENU -->
+      <div v-if="tab === 'pos'" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Food Category / Menu Items Grid -->
+        <div class="lg:col-span-2 space-y-6">
+          <div class="flex justify-between items-center">
+            <h2 class="text-xl font-bold text-slate-100 flex items-center gap-2">
+              <span>Menu Items</span>
+              <span class="text-xs bg-slate-800 text-slate-400 px-2 py-1 rounded-md">{{ menu.length }} Available</span>
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            <div v-for="item in menu" :key="item.id" 
+                 :class="item.stock === 0 ? 'opacity-40 border-slate-800 bg-slate-900/40' : 'bg-slate-900 border-slate-800 hover:border-amber-500/50 hover:bg-slate-850'" 
+                 class="border p-5 rounded-2xl transition duration-200 flex flex-col justify-between group">
+              <div>
+                <div class="flex justify-between items-start">
+                  <h3 class="font-bold text-white text-base group-hover:text-amber-400 transition">{{ item.name }}</h3>
+                </div>
+                <p class="text-xs text-slate-400 mt-1 line-clamp-2">{{ item.desc }}</p>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-800/60 flex justify-between items-center">
+                <span class="text-lg font-black text-amber-400">${{ item.price.toFixed(2) }}</span>
+                
+                <span v-if="item.stock === 0" class="text-xs text-red-400 font-semibold bg-red-950/40 px-2 py-1 rounded">Sold Out</span>
+                <button v-else @click="addToCart(item)" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-sm">
+                  + Add Item
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checkout & Cart Sidebar -->
+        <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl flex flex-col justify-between shadow-xl">
+          <div>
+            <div class="flex justify-between items-center mb-6">
+              <h2 class="text-xl font-bold text-amber-400">Current Order</h2>
+              <button v-if="cart.length > 0" @click="cart = []" class="text-xs text-slate-500 hover:text-red-400 transition">Clear Cart</button>
+            </div>
+
+            <!-- Customer Details Input -->
+            <div class="space-y-3 mb-6">
+              <input v-model="customerName" type="text" placeholder="Customer Name *" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
+              <input v-model="customerPhone" type="tel" placeholder="Cell Phone / Telegram ID (for Text Alert)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition" />
+            </div>
+
+            <!-- Cart Items List -->
+            <div class="divide-y divide-slate-800 max-h-64 overflow-y-auto pr-1 mb-4">
+              <div v-for="(cartItem, index) in cart" :key="index" class="py-3 flex justify-between items-center">
+                <div>
+                  <div class="font-semibold text-sm text-white">{{ cartItem.name }}</div>
+                  <div class="text-xs text-amber-400/80 font-mono">${{ cartItem.price.toFixed(2) }}</div>
+                </div>
+                <button @click="removeFromCart(index)" class="text-slate-500 hover:text-red-400 text-xs px-2 py-1 rounded transition">✕ Remove</button>
+              </div>
+              <div v-if="cart.length === 0" class="py-12 text-center text-slate-600 text-sm border-2 border-dashed border-slate-800/60 rounded-xl">
+                Cart is empty.<br>Click menu items to build an order.
+              </div>
+            </div>
+          </div>
+
+          <!-- Checkout Totals & Submit -->
+          <div class="border-t border-slate-800 pt-4 space-y-2">
+            <div class="flex justify-between text-sm text-slate-400"><span>Subtotal</span><span class="font-mono text-white">${{ subtotal.toFixed(2) }}</span></div>
+            <div class="flex justify-between text-sm text-slate-400"><span>Tax (8.25%)</span><span class="font-mono text-white">${{ tax.toFixed(2) }}</span></div>
+            <div class="flex justify-between text-lg font-black text-amber-400 pt-2 border-t border-slate-800"><span>Total</span><span class="font-mono">${{ total.toFixed(2) }}</span></div>
+
+            <button @click="submitOrder" :disabled="cart.length === 0 || !customerName" class="w-full mt-4 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black py-3.5 rounded-xl transition text-base shadow-lg shadow-amber-500/10">
+              ⚡ Send Order to Kitchen
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: KITCHEN DISPLAY SYSTEM (KDS) -->
+      <div v-if="tab === 'kds'" class="space-y-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-2xl font-black text-white">Kitchen Display System</h2>
+            <p class="text-xs text-slate-400">Real-time order tickets & prep routing</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <!-- Pending Prep Column -->
+          <div class="bg-slate-900 p-5 rounded-2xl border border-slate-800">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+              <span class="font-bold text-amber-400 flex items-center gap-2">🔥 Cooking / Pending</span>
+              <span class="bg-amber-500/20 text-amber-300 text-xs px-2.5 py-1 rounded-full font-bold">{{ pendingOrders.length }}</span>
+            </div>
+
+            <div class="space-y-4">
+              <div v-for="order in pendingOrders" :key="order.id" class="bg-slate-950 border-l-4 border-amber-500 p-4 rounded-xl space-y-3">
+                <div class="flex justify-between items-start">
+                  <div>
+                    <span class="font-extrabold text-lg text-white">#{{ order.id }}</span>
+                    <span class="text-sm font-semibold text-slate-300 ml-2">{{ order.customerName }}</span>
+                  </div>
+                  <span class="text-xs text-slate-500 font-mono">{{ order.time }}</span>
+                </div>
+
+                <ul class="text-sm space-y-1 text-slate-300 bg-slate-900/60 p-3 rounded-lg border border-slate-850">
+                  <li v-for="item in order.items" :key="item.id" class="flex justify-between">
+                    <span>• {{ item.name }}</span>
+                    <span class="text-xs text-slate-500 font-mono">${{ item.price.toFixed(2) }}</span>
+                  </li>
+                </ul>
+
+                <button @click="markReady(order)" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-md">
+                  <span>Mark Order Ready</span> 📲
+                </button>
+              </div>
+              <div v-if="pendingOrders.length === 0" class="text-center py-12 text-slate-600 text-sm">No pending kitchen tickets</div>
+            </div>
+          </div>
+
+          <!-- Ready for Pickup Column -->
+          <div class="bg-slate-900 p-5 rounded-2xl border border-slate-800">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+              <span class="font-bold text-emerald-400 flex items-center gap-2">✅ Ready for Pickup</span>
+              <span class="bg-emerald-500/20 text-emerald-300 text-xs px-2.5 py-1 rounded-full font-bold">{{ readyOrders.length }}</span>
+            </div>
+
+            <div class="space-y-4">
+              <div v-for="order in readyOrders" :key="order.id" class="bg-slate-950 border-l-4 border-emerald-500 p-4 rounded-xl space-y-3">
+                <div class="flex justify-between items-start">
+                  <div>
+                    <span class="font-extrabold text-lg text-white">#{{ order.id }}</span>
+                    <span class="text-sm font-semibold text-slate-300 ml-2">{{ order.customerName }}</span>
+                  </div>
+                  <span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded font-semibold">Text Alert Sent</span>
+                </div>
+
+                <button @click="completeOrder(order)" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-2 rounded-lg transition font-semibold">
+                  Complete & Archive
+                </button>
+              </div>
+              <div v-if="readyOrders.length === 0" class="text-center py-12 text-slate-600 text-sm">No orders currently waiting</div>
+            </div>
+          </div>
+
+          <!-- Completed Column -->
+          <div class="bg-slate-900 p-5 rounded-2xl border border-slate-800">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+              <span class="font-bold text-slate-400">Completed Today</span>
+              <span class="text-xs text-slate-500">{{ completedOrders.length }} Total</span>
+            </div>
+
+            <div class="space-y-2 max-h-[500px] overflow-y-auto">
+              <div v-for="order in completedOrders" :key="order.id" class="bg-slate-950 p-3 rounded-xl flex justify-between items-center text-xs text-slate-400 border border-slate-850">
+                <span class="font-semibold text-slate-300">#{{ order.id }} - {{ order.customerName }}</span>
+                <span class="font-mono text-emerald-400 font-bold">${{ order.total.toFixed(2) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3: INVENTORY TRACKER -->
+      <div v-if="tab === 'inventory'" class="max-w-4xl mx-auto space-y-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-2xl font-black text-white">Live Stock & Inventory</h2>
+            <p class="text-xs text-slate-400">Automatic deductions on order placement</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+          <div class="divide-y divide-slate-800">
+            <div v-for="item in menu" :key="item.id" class="py-4 flex flex-wrap justify-between items-center gap-4">
+              <div>
+                <h3 class="font-bold text-white text-base">{{ item.name }}</h3>
+                <div class="mt-1 flex items-center gap-2">
+                  <span v-if="item.stock === 0" class="text-xs font-bold text-red-400 bg-red-950/60 border border-red-800/40 px-2 py-0.5 rounded">SOLD OUT (86'd)</span>
+                  <span v-else-if="item.stock <= 5" class="text-xs font-bold text-amber-400 bg-amber-950/60 border border-amber-800/40 px-2 py-0.5 rounded">LOW STOCK</span>
+                  <span v-else class="text-xs text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded">In Stock</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <span class="font-mono text-xl font-black text-amber-400 mr-2">{{ item.stock }} <span class="text-xs text-slate-500 font-normal">units</span></span>
+                <button @click="item.stock += 10" class="bg-slate-800 hover:bg-slate-700 text-xs font-semibold px-3 py-1.5 rounded-xl transition text-slate-200">+10 Restock</button>
+                <button @click="item.stock = 0" class="bg-red-950/50 hover:bg-red-900/80 text-red-400 text-xs font-semibold px-3 py-1.5 rounded-xl transition border border-red-800/30">86 Item</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 4: SALES DASHBOARD -->
+      <div v-if="tab === 'sales'" class="max-w-4xl mx-auto space-y-6">
+        <h2 class="text-2xl font-black text-white">Sales & Profit Overview</h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+            <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Revenue</span>
+            <div class="text-3xl font-black text-emerald-400 mt-2 font-mono">${{ totalRevenue.toFixed(2) }}</div>
+          </div>
+          <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+            <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Orders</span>
+            <div class="text-3xl font-black text-amber-400 mt-2 font-mono">{{ orders.length }}</div>
+          </div>
+          <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+            <span class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Net Income (Est.)</span>
+            <div class="text-3xl font-black text-blue-400 mt-2 font-mono">${{ (totalRevenue * 0.94).toFixed(2) }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 5: SETTINGS -->
+      <div v-if="tab === 'settings'" class="max-w-xl mx-auto bg-slate-900 p-6 rounded-2xl border border-slate-800 space-y-4">
+        <h2 class="text-xl font-bold text-amber-400">Telegram Alert Settings</h2>
+        <p class="text-xs text-slate-400">Configure your free Telegram Bot API credentials to send text notifications to customer phones or kitchen group chats when food is ready.</p>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Telegram Bot API Token</label>
+          <input v-model="telegramToken" type="text" placeholder="123456789:ABCdef..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Kitchen Group Chat ID</label>
+          <input v-model="telegramChatId" type="text" placeholder="-100123456789" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+        <button @click="testTelegram" class="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-bold text-white transition">
+          Test Telegram Text Integration
+        </button>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    const { createApp } = Vue;
+
+    createApp({
+      data() {
+        return {
+          tab: 'pos',
+          customerName: '',
+          customerPhone: '',
+          telegramToken: '',
+          telegramChatId: '',
+          menu: [
+            { id: 1, name: 'Smoked Pulled Pork Sandwich', desc: 'Slow smoked pork shoulder on brioche bun', price: 12.99, stock: 20 },
+            { id: 2, name: 'Sliced Texas Brisket Plate', desc: '1/2 lb post oak smoked brisket with sides', price: 16.99, stock: 12 },
+            { id: 3, name: 'Smoked Mac & Cheese', desc: 'Four-cheese baked mac with panko crust', price: 4.50, stock: 35 },
+            { id: 4, name: 'Southern Sweet Tea', desc: 'Fresh brewed ice cold sweet tea', price: 3.00, stock: 50 }
+          ],
+          newItem: { name: "", price: null, stock: 25, desc: "" },
+          squareCheckoutUrl: localStorage.getItem("squareUrl") || "https://square.link/u/demo",
+          cart: [],
+          orders: []
+        };
+      },
+      computed: {
+        subtotal() { return this.cart.reduce((sum, item) => sum + item.price, 0); },
+        tax() { return this.subtotal * 0.0825; },
+        total() { return this.subtotal + this.tax; },
+        pendingOrders() { return this.orders.filter(o => o.status === 'pending'); },
+        readyOrders() { return this.orders.filter(o => o.status === 'ready'); },
+        completedOrders() { return this.orders.filter(o => o.status === 'completed'); },
+        pendingCount() { return this.pendingOrders.length; },
+        totalRevenue() { return this.orders.reduce((sum, o) => sum + o.total, 0); }
+      },
+      methods: {
+
+        addNewMenuItem() {
+          if (!this.newItem.name || !this.newItem.price) return;
+          this.menu.push({
+            id: Date.now(),
+            name: this.newItem.name,
+            price: Number(this.newItem.price),
+            stock: Number(this.newItem.stock) || 25,
+            lowStockAlert: 5,
+            desc: this.newItem.desc || ''
+          });
+          this.newItem = { name: '', price: null, stock: 25, desc: '' };
+        },
+        deleteMenuItem(id) {
+          this.menu = this.menu.filter(m => m.id !== id);
+        },
+        toggle86(item) {
+          item.stock = item.stock === 0 ? 25 : 0;
+        },
+        resetDefaultMenu() {
+          localStorage.removeItem('restaurantMenu');
+          location.reload();
+        },
+
+        addToCart(item) {
+          if (item.stock > 0) {
+            this.cart.push(item);
+          }
+        },
+        removeFromCart(index) {
+          this.cart.splice(index, 1);
+        },
+        submitOrder() {
+          // Auto-deduct inventory
+          this.cart.forEach(cartItem => {
+            const menuItem = this.menu.find(m => m.id === cartItem.id);
+            if (menuItem && menuItem.stock > 0) {
+              menuItem.stock -= 1;
+            }
+          });
+
+          const newOrder = {
+            id: Math.floor(100 + Math.random() * 900),
+            customerName: this.customerName,
+            customerPhone: this.customerPhone,
+            items: [...this.cart],
+            total: this.total,
+            status: 'pending',
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          };
+
+          this.orders.push(newOrder);
+          this.cart = [];
+          this.customerName = '';
+          this.customerPhone = '';
+          this.tab = 'kds';
+        },
+        async markReady(order) {
+          order.status = 'ready';
+          if (this.telegramToken && (order.customerPhone || this.telegramChatId)) {
+            const targetChat = order.customerPhone || this.telegramChatId;
+            const message = `🔥 ORDER READY! Order #${order.id} for ${order.customerName} is ready for pickup!`;
+            try {
+              await fetch(`https://api.telegram.org/bot${this.telegramToken}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: targetChat, text: message })
+              });
+            } catch (err) {
+              console.error('Telegram alert error:', err);
+            }
+          }
+        },
+        completeOrder(order) {
+          order.status = 'completed';
+        },
+        async testTelegram() {
+          if (!this.telegramToken || !this.telegramChatId) return alert('Enter Telegram Token & Chat ID first!');
+          try {
+            await fetch(`https://api.telegram.org/bot${this.telegramToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: this.telegramChatId, text: '🔥 Express Crave Telegram Bot Connected Successfully!' })
+            });
+            alert('Test message sent!');
+          } catch (e) {
+            alert('Telegram Connection Error: ' + e.message);
+          }
+        }
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
